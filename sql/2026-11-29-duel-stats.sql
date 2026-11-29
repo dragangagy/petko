@@ -11,6 +11,8 @@ create table if not exists public.duel_stats (
 create index if not exists duel_stats_wins_idx
 on public.duel_stats (wins desc, last_at desc nulls last);
 
+grant select, insert, update, delete on public.duel_stats to anon;
+
 alter table public.duel_stats enable row level security;
 
 drop policy if exists "duel_stats_read" on public.duel_stats;
