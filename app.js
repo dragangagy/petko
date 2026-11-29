@@ -5998,6 +5998,7 @@ const SUPABASE_CONFIG = {
   leaderboardView: "scores_leaderboard",
   challengeTable: "challenges",
   challengeStatsTable: "challenge_stats",
+  duelStatsTable: "duel_stats",
   challengeScoreStatsTable: "challenge_score_stats",
   weekendResultsTable: "weekend_results",
   normalStatsTable: "normal_stats",
@@ -15728,6 +15729,25 @@ async function fetchChallengeStatsRows(options = {}) {
   return mergeChallengeStatsRows(payloads);
 }
 
+function duelStatsTable() {
+  return SUPABASE_CONFIG.duelStatsTable || "duel_stats";
+}
+
+async function fetchDuelStatsRows() {
+  if (!supabaseConfigured()) return [];
+  const query = [
+    "select=nickname,wins,last_at",
+    "order=wins.desc,last_at.desc.nullslast",
+    "limit=1000"
+  ].join("&");
+  const response = await fetch(supabaseUrl(`${duelStatsTable()}?${query}`), {
+    headers: supabaseHeaders()
+  });
+  if (!response.ok) return [];
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
 async function fetchDuelRows() {
   if (!supabaseConfigured()) return [];
   const query = [
@@ -15746,6 +15766,19 @@ async function fetchDuelRows() {
 function duelWinRows(rows = []) {
   const byName = new Map();
   (Array.isArray(rows) ? rows : []).forEach((row) => {
+    if (row && (row.wins !== undefined || row.last_at !== undefined) && row.nickname) {
+      const nickname = String(row.nickname || "").trim();
+      if (!nickname) return;
+      const key = nickname.toLocaleLowerCase("sr");
+      const wins = Number(row.wins) || 0;
+      const lastAt = row.last_at || "";
+      const current = byName.get(key) || { nickname, wins: 0, lastAt: "" };
+      current.wins += wins;
+      if (lastAt && lastAt > current.lastAt) current.lastAt = lastAt;
+      if (nickname.length > current.nickname.length) current.nickname = nickname;
+      byName.set(key, current);
+      return;
+    }
     const winner = challengeTiebreakWinnerRole(row);
     if (winner !== "creator" && winner !== "opponent") return;
     const nickname = String(row[winner] || "").trim();
@@ -19277,6 +19310,7 @@ async function renamePlayerEverywhere(oldName, newName) {
     patchSupabaseRows(`${normalStatsTable()}?nickname=eq.${oldFilter}`, { nickname: newName }),
     patchSupabaseRows(`${lectorStatsTable()}?nickname=eq.${oldFilter}`, { nickname: newName }),
     patchSupabaseRows(`${wordReportsTable()}?nickname=eq.${oldFilter}`, { nickname: newName }),
+    patchSupabaseRows(`${duelStatsTable()}?nickname=eq.${oldFilter}`, { nickname: newName }),
     patchSupabaseRows(`${challengeTable()}?creator=eq.${oldFilter}`, { creator: newName }),
     patchSupabaseRows(`${challengeTable()}?opponent=eq.${oldFilter}`, { opponent: newName }),
     callSupabaseRpc("rename_challenge_stats_player", { old_name: oldName, new_name: newName })
@@ -21623,15 +21657,19 @@ async function renderHallOfFame() {
   hallPanelEl.hidden = gameType !== "hall";
   renderHallLoading();
   try {
-    const [competitiveRows, challengeRows, normalRows, lectorRows, challengeStatsRows, duelRows] = await Promise.all([
+    const [competitiveRows, challengeRows, normalRows, lectorRows, challengeStatsRows, duelStatsRows, duelRows] = await Promise.all([
       fetchCompetitiveLeaderboard(),
       fetchChallengeHistory(),
       fetchNormalStatsRows(),
       fetchLectorStatsRows(),
       fetchChallengeStatsRows().catch(() => []),
+      fetchDuelStatsRows().catch(() => []),
       fetchDuelRows().catch(() => [])
     ]);
-    const duelLeaders = duelWinRows(duelRows);
+    const duelLeaders = (() => {
+      const fromStats = duelWinRows(duelStatsRows);
+      return fromStats.length ? fromStats : duelWinRows(duelRows);
+    })();
     const leaderboard = Array.isArray(competitiveRows) ? competitiveRows : [];
     const challengeRowsSafe = Array.isArray(challengeRows) ? challengeRows : [];
     const onlineChallengeWinRows = normalizeChallengeWinStatsRows(Array.isArray(challengeStatsRows) ? challengeStatsRows : []);
@@ -21671,7 +21709,7 @@ async function renderHallOfFame() {
       medalEntry("Најбоља успешност обичне игре", normalLeaders, (row) => row.successRate, "%", "medal-success-rate.png", "successRateAt", "Рачуна се проценат: завршене / започете × 100 (макс. 100%). Партија се рачуна као започета чим уђеш у обичну игру. Ако је не решиш у року од 7 дана, уписује се као неуспех; изгубљена партија је неуспех одмах. Ако 7 дана не започнеш ниједну партију, и то се рачуна као неуспех. Улазе играчи са најмање 10 започетих партија."),
       medalEntry("Најдужи низ", playerRows, (row) => row.streak, " дана", "medal-streak.png", "streakAt", "Гледа се најдужи уписани низ дана у којима је играч успешно играо такмичарски део."),
       medalEntry("Највише активних дана", playerRows, (row) => row.playedDays, " дана", "medal-active-days.png", "playedDaysAt", "Броји се број различитих дана у којима је играч имао такмичарски резултат."),
-      medalEntry("Највише добијених двобоја", duelLeaders, (row) => row.wins, " победа", "medal-duel-wins.png", "lastAt", "Броји се свака победа у двобоју — нерешеном изазову који се решава најдужом речју од задатих слова. Ове победе се не рачунају у победе у изазовима. Ако обоје искористе исти број слова, побеђује бржи. Ко преда двобој или не стигне да упише реч, противнику доноси победу."),
+      medalEntry("Највише добијених двобоја", duelLeaders, (row) => row.wins, " победа", "medal-duel-wins.png", "lastAt", "Сабира се укупан број победа у двобоју. Двобој је нерешен изазов који се решава најдужом речју од задатих слова. Ове победе се не рачунају у победе у изазовима. Ако обоје искористе исти број слова, побеђује бржи. Ко преда двобој или не стигне да упише реч, противнику доноси победу. Збир се чува трајно, и кад се плаве картице обришу."),
       medalEntry("Лектор", lectorLeaders, (row) => row.total, " пријава", "medal-lector.png", "lastAt", "Сабирају се прихваћене пријаве речи за додавање и за избацивање из базе.")
     ];
 
