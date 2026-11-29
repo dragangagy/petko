@@ -5792,6 +5792,10 @@ const COMPETITIVE_RANK_MIN_DAYS = 10;
 const COMPETITIVE_RANK_PRIOR_DAYS = 10;
 const COMPETITIVE_RANK_PRIOR_SCORE = 40;
 const COMPETITIVE_RANK_ACTIVITY_WEIGHT = 3;
+const NORMAL_SUCCESS_MIN_STARTED = 10;
+const NORMAL_SUCCESS_PRIOR_GAMES = 10;
+const NORMAL_SUCCESS_PRIOR_RATE = 50;
+const NORMAL_SUCCESS_ACTIVITY_WEIGHT = 2;
 const UNUSED_ATTEMPT_BONUS = 5;
 const CHALLENGE_WORDS = 6;
 const CHALLENGE_ATTEMPTS = 11;
@@ -21326,15 +21330,25 @@ function normalSuccessRows(rows) {
       // Ko ne igra: svakih 7 dana +1 nerešena; istekla partija u toku već pokriva prvu nedelju.
       const idleUnsolved = Math.max(0, normalSuccessIdleUnsolvedGames(row.successRateAt) - row.pendingExpired);
       const started = settledStarted + idleUnsolved;
+      const successRate = started ? Math.min(100, (finished / started) * 100) : 0;
+      // Kao na takmičarskoj listi: vuče se ka 50% dok nema dovoljno partija, plus mali bonus za obim.
+      const adjustedRate = started
+        ? (100 * (finished + NORMAL_SUCCESS_PRIOR_GAMES * (NORMAL_SUCCESS_PRIOR_RATE / 100)))
+          / (started + NORMAL_SUCCESS_PRIOR_GAMES)
+        : 0;
+      const activityBonus = NORMAL_SUCCESS_ACTIVITY_WEIGHT * Math.log2(1 + started);
       return {
         ...row,
         started,
         finished,
         idleUnsolved,
-        successRate: started ? Math.min(100, (finished / started) * 100) : 0
+        successRate,
+        adjustedRate,
+        successScore: started ? adjustedRate + activityBonus : 0,
+        qualified: started >= NORMAL_SUCCESS_MIN_STARTED
       };
     })
-    .filter((row) => row.started >= 10);
+    .filter((row) => row.qualified);
 }
 
 function aggregateLeaderboard(rows) {
@@ -21706,7 +21720,9 @@ async function renderHallOfFame() {
       medalEntry("Највећи дневни скор", rawScores, (row) => row.score, " поена", "medal-best-daily.png", "created_at", "Гледа се највећи појединачни дневни такмичарски скор који је играч остварио једног дана. Ако исти играч има више уписа, рачуна се само његов најбољи дневни скор. Улазе играчи са најмање 10 одиграних турнира."),
       medalEntry("Највећи укупан резултат", totalScoreLeaders, (row) => row.finalScore, " финал", "medal-total-score.png", "finalScoreAt", "Улазе играчи са најмање 10 одиграних турнира. Резултат = прилагођени просек + бонус за активност + бонус за низ. Прилагођени просек рачуна се као да је играч одиграо још 10 турнира са по 40 поена, па неколико јаких дана не може да донесе прво место; што више играш, то се више рачуна твој прави просек. Бонус за активност је 3 × log₂(1 + број турнира) и расте са сваким турниром, све спорије. Бонус за низ је најдужи низ, највише 10."),
       medalEntry("Највише започетих турнира", playerRows, (row) => row.attempts, " турнир", "medal-started.png", "attemptsAt", "Броји се колико је дневних такмичарских турнира играч започео."),
-      medalEntry("Најбоља успешност обичне игре", normalLeaders, (row) => row.successRate, "%", "medal-success-rate.png", "successRateAt", "Рачуна се проценат: завршене / започете × 100 (макс. 100%). Партија се рачуна као започета чим уђеш у обичну игру. Ако је не решиш у року од 7 дана, уписује се као неуспех; изгубљена партија је неуспех одмах. Ако 7 дана не започнеш ниједну партију, и то се рачуна као неуспех. Улазе играчи са најмање 10 започетих партија."),
+      medalEntry("Најбоља успешност обичне игре", normalLeaders, (row) => row.successScore, "", "medal-success-rate.png", "successRateAt", "Улазе играчи са најмање 10 започетих обичних партија. Приказује се прави проценат (завршене / започете), а пласман се рачуна по прилагођеном резултату да неколико партија не може да надмаши стотине. Прилагођени проценат рачуна се као да је играч одиграо још 10 партија са 50% успешности, па се прави проценат више рачуна што више играш. Уз то иде мали бонус за обим: 2 × log₂(1 + број партија). Партија се рачуна као започета чим уђеш у обичну игру. Ако је не решиш у року од 7 дана, уписује се као неуспех; изгубљена партија је неуспех одмах. Ако 7 дана не започнеш ниједну партију, и то се рачуна као неуспех.", {
+        displayFn: (row) => `${formatScore(row.successRate)}% · ${formatScore(row.started)}`
+      }),
       medalEntry("Најдужи низ", playerRows, (row) => row.streak, " дана", "medal-streak.png", "streakAt", "Гледа се најдужи уписани низ дана у којима је играч успешно играо такмичарски део."),
       medalEntry("Највише активних дана", playerRows, (row) => row.playedDays, " дана", "medal-active-days.png", "playedDaysAt", "Броји се број различитих дана у којима је играч имао такмичарски резултат."),
       medalEntry("Највише добијених двобоја", duelLeaders, (row) => row.wins, " победа", "medal-duel-wins.png", "lastAt", "Сабира се укупан број победа у двобоју. Двобој је нерешен изазов који се решава најдужом речју од задатих слова. Ове победе се не рачунају у победе у изазовима. Ако обоје искористе исти број слова, побеђује бржи. Ко преда двобој или не стигне да упише реч, противнику доноси победу. Збир се чува трајно, и кад се плаве картице обришу."),
