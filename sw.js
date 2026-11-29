@@ -1,4 +1,4 @@
-const CACHE_NAME = "petko-cache-v465";
+const CACHE_NAME = "petko-cache-v466";
 
 const ASSETS = [
   "./",

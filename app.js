@@ -21528,6 +21528,15 @@ function topMedalRows(items, valueFn, options = {}) {
     .slice(0, 10);
 }
 
+function medalFormulaSummary(formula = "", explicit = "") {
+  const summary = String(explicit || "").trim();
+  if (summary) return summary;
+  const text = String(formula || "").trim();
+  if (!text) return "";
+  const match = text.match(/^(.+?[.!?])(?:\s+|$)/);
+  return match ? match[1] : text;
+}
+
 function medalEntry(title, items, valueFn, suffix = "", image = "", dateKey = "", formula = "", options = {}) {
   const top = topMedalRows(items, valueFn, options);
   const firstValue = top[0]?.value || 0;
@@ -21543,6 +21552,7 @@ function medalEntry(title, items, valueFn, suffix = "", image = "", dateKey = ""
     image,
     dateKey,
     formula,
+    formulaSummary: medalFormulaSummary(formula, options.formulaSummary),
     top
   };
 }
@@ -21564,9 +21574,44 @@ function hallMedalDate(result, dateKey) {
   return formatHallDate(result.item[dateKey] || result.item.created_at || result.item.createdAt);
 }
 
+function renderHallFormula(formula = "", summary = "") {
+  if (!hallFormula) return;
+  hallFormula.innerHTML = "";
+  const text = String(formula || "").trim();
+  if (!text) {
+    hallFormula.hidden = true;
+    return;
+  }
+  hallFormula.hidden = false;
+  const title = document.createElement("strong");
+  title.textContent = "Начин рачунања";
+  const summaryText = String(summary || medalFormulaSummary(text)).trim() || text;
+  const summaryEl = document.createElement("div");
+  summaryEl.className = "hall-formula-summary";
+  summaryEl.textContent = summaryText;
+  hallFormula.append(title, summaryEl);
+  const detailText = text === summaryText ? "" : text;
+  if (!detailText) return;
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "hall-formula-more";
+  more.textContent = "за још…";
+  const detail = document.createElement("div");
+  detail.className = "hall-formula-detail";
+  detail.hidden = true;
+  detail.textContent = detailText;
+  more.addEventListener("click", () => {
+    const open = detail.hidden;
+    detail.hidden = !open;
+    more.textContent = open ? "мање" : "за још…";
+    more.classList.toggle("open", open);
+  });
+  hallFormula.append(more, detail);
+}
+
 function openHallModal(medalData) {
   if (!hallModal || !hallTopList || !medalData) return;
-  const { title, top = [], suffix = "", image = "", formula = "" } = medalData;
+  const { title, top = [], suffix = "", image = "", formula = "", formulaSummary = "" } = medalData;
   if (hallModalTitle) hallModalTitle.textContent = title;
   if (hallModalHolder) {
     hallModalHolder.textContent = top.length ? `TOP 10 · ${top.length} учесника` : "Још нема резултата";
@@ -21597,10 +21642,7 @@ function openHallModal(medalData) {
       hallTopList.append(row);
     });
   }
-  if (hallFormula) {
-    hallFormula.innerHTML = formula ? `<strong>Начин рачунања</strong>${formula}` : "";
-    hallFormula.hidden = !formula;
-  }
+  renderHallFormula(formula, formulaSummary);
   hallModal.hidden = false;
 }
 
@@ -21721,7 +21763,8 @@ async function renderHallOfFame() {
       medalEntry("Највећи укупан резултат", totalScoreLeaders, (row) => row.finalScore, " финал", "medal-total-score.png", "finalScoreAt", "Улазе играчи са најмање 10 одиграних турнира. Резултат = прилагођени просек + бонус за активност + бонус за низ. Прилагођени просек рачуна се као да је играч одиграо још 10 турнира са по 40 поена, па неколико јаких дана не може да донесе прво место; што више играш, то се више рачуна твој прави просек. Бонус за активност је 3 × log₂(1 + број турнира) и расте са сваким турниром, све спорије. Бонус за низ је најдужи низ, највише 10."),
       medalEntry("Највише започетих турнира", playerRows, (row) => row.attempts, " турнир", "medal-started.png", "attemptsAt", "Броји се колико је дневних такмичарских турнира играч започео."),
       medalEntry("Најбоља успешност обичне игре", normalLeaders, (row) => row.successScore, "", "medal-success-rate.png", "successRateAt", "Улазе играчи са најмање 10 започетих обичних партија. Приказује се прави проценат (завршене / започете), а пласман се рачуна по прилагођеном резултату да неколико партија не може да надмаши стотине. Прилагођени проценат рачуна се као да је играч одиграо још 10 партија са 50% успешности, па се прави проценат више рачуна што више играш. Уз то иде мали бонус за обим: 2 × log₂(1 + број партија). Партија се рачуна као започета чим уђеш у обичну игру. Ако је не решиш у року од 7 дана, уписује се као неуспех; изгубљена партија је неуспех одмах. Ако 7 дана не започнеш ниједну партију, и то се рачуна као неуспех.", {
-        displayFn: (row) => `${formatScore(row.successRate)}% · ${formatScore(row.started)}`
+        displayFn: (row) => `${formatScore(row.successRate)}% · ${formatScore(row.started)}`,
+        formulaSummary: "Приказује се прави проценат, а пласман је прилагођен броју партија да 10 одиграних не вреди као 800."
       }),
       medalEntry("Најдужи низ", playerRows, (row) => row.streak, " дана", "medal-streak.png", "streakAt", "Гледа се најдужи уписани низ дана у којима је играч успешно играо такмичарски део."),
       medalEntry("Највише активних дана", playerRows, (row) => row.playedDays, " дана", "medal-active-days.png", "playedDaysAt", "Броји се број различитих дана у којима је играч имао такмичарски резултат."),

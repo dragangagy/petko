@@ -4251,6 +4251,36 @@ body[data-challenge-tiebreak="compose"] .challenge-tiebreak-input {
   font-weight: 950;
 }
 
+.hall-formula-summary {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.hall-formula-more {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.38);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.hall-formula-more.open,
+.hall-formula-more:hover,
+.hall-formula-more:focus-visible {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.hall-formula-detail {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 215, 0, 0.14);
+  color: rgba(255, 255, 255, 0.78);
+}
+
 body[data-game-type="hall"] .boards,
 body[data-game-type="hall"] .keyboard,
 body[data-game-type="hall"] .next-button,
